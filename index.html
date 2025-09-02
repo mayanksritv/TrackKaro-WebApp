@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TrackKaro - Real-Time Bus Tracker</title>
+
+    <script type="module">
+        // Import the functions you need from the SDKs
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, getDocs, query, where, doc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ❗️ ACTION: Replace with your ACTUAL Firebase config!
+        const firebaseConfig = {
+          apiKey: "AIzaSyChKu7MF5ohAlHsq39E2mgG7UVcXMnNIjs",
+          authDomain: "trackkaro-f34f0.firebaseapp.com",
+          projectId: "trackkaro-f34f0",
+          storageBucket: "trackkaro-f34f0.firebasestorage.app",
+          messagingSenderId: "859853395658",
+          appId: "1:859853395658:web:77bac6be9ca74702840633"
+        };
+
+        // Initialize Firebase and Firestore
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // Make Firestore functions globally available for your main script
+        window.db = db;
+        window.collection = collection;
+        window.addDoc = addDoc;
+        window.getDocs = getDocs;
+        window.query = query;
+        window.where = where;
+        window.doc = doc;
+        window.setDoc = setDoc;
+        window.updateDoc = updateDoc;
+        window.deleteDoc = deleteDoc;
+        window.onSnapshot = onSnapshot; // Added for real-time updates
+    </script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: {
+                            '50': '#effff7', '100': '#d9fff0', '200': '#b6ffe1', '300': '#7efdcb',
+                            '400': '#42f8b1', '500': '#16e99a', '600': '#07c57f', '700': '#059b67',
+                            '800': '#067a53', '900': '#066345', '950': '#023827',
+                        },
+                        secondary: '#1e293b',
+                        accent: '#f59e0b',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.min.js"></script>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
+    <script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-slate-100">
+
+    <div id="app" class="min-h-screen flex flex-col">
+        <header class="bg-white/80 backdrop-blur-sm sticky top-0 z-40 shadow-sm border-b border-slate-200">
+            <nav class="container mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex items-center justify-between h-16">
+                    <div class="flex items-center space-x-3">
+                        <svg class="h-8 w-8 text-primary-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                           <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 18.75a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 01-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h1.125c.621 0 1.125-.504 1.125-1.125V14.25m-17.25 4.5v-1.875a3.375 3.375 0 013.375-3.375h9.75a3.375 3.375 0 013.375 3.375v1.875m-17.25 4.5h15M3.375 14.25v-3.375a3.375 3.375 0 013.375-3.375h9.75a3.375 3.375 0 013.375 3.375v3.375M3.375 7.5h17.25" />
+                        </svg>
+                        <span class="font-bold text-2xl text-primary-800">TrackKaro</span>
+                    </div>
+                    <div id="auth-links" class="flex items-center space-x-2">
+                        <button onclick="showLoginModal()" class="text-slate-700 hover:text-primary-700 px-4 py-2 rounded-md text-sm font-medium transition-colors">Login</button>
+                        <button onclick="showRegisterModal()" class="bg-primary-700 text-white hover:bg-primary-800 px-4 py-2 rounded-md text-sm font-medium transition-colors shadow-sm">Register as Authority</button>
+                    </div>
+                    <div id="user-info" class="hidden items-center">
+                        <span id="welcome-message" class="text-slate-700 text-sm font-medium mr-4"></span>
+                        <button onclick="logout()" class="text-white bg-primary-700 hover:bg-primary-800 px-4 py-2 rounded-md text-sm font-medium transition-colors shadow-sm">Logout</button>
+                    </div>
+                </div>
+            </nav>
+        </header>
+
+        <main class="container mx-auto p-4 sm:p-6 lg:p-8 flex-grow">
+            <div id="public-view">
+                <div class="hero-gradient text-white rounded-xl shadow-xl p-8 md:p-12 mb-8 text-center overflow-hidden">
+                    <h1 class="text-4xl md:text-5xl font-extrabold leading-tight mb-4">Track Your Bus in Real-Time</h1>
+                    <p class="text-lg text-primary-200 max-w-3xl mx-auto mb-8">Find routes, check ETAs, and plan your journey efficiently. Never miss your bus again.</p>
+                    <div class="bg-white/10 backdrop-blur-sm border border-white/20 rounded-lg p-6 max-w-4xl mx-auto">
+                        <div id="search-error" class="text-amber-300 text-sm mb-3 hidden"></div>
+                        <form onsubmit="findBuses(event)" class="grid grid-cols-1 md:grid-cols-5 gap-4 items-center">
+                            <div class="relative md:col-span-2">
+                                <input type="text" id="source" placeholder="Enter Source (e.g., Greater Noida)" class="w-full pl-10 pr-4 py-3 border-0 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition bg-slate-900/20 text-white placeholder-slate-300">
+                            </div>
+                            <div class="relative md:col-span-2">
+                                <input type="text" id="destination" placeholder="Enter Destination (e.g., New Delhi)" class="w-full pl-10 pr-4 py-3 border-0 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 transition bg-slate-900/20 text-white placeholder-slate-300">
+                            </div>
+                            <button id="find-bus-btn" type="submit" class="w-full md:col-span-1 bg-amber-500 text-slate-900 font-bold py-3 px-4 rounded-lg hover:bg-amber-400 transition duration-300 shadow-lg">Find Buses</button>
+                        </form>
+                    </div>
+                </div>
+                <div id="results-section" class="mt-8 hidden">
+                    <h3 class="text-2xl font-bold text-slate-800 mb-4">Available Buses & Live Map</h3>
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="lg:col-span-2 bg-white p-2 rounded-xl border border-slate-200 shadow-md">
+                            <div id="map"></div>
+                        </div>
+                        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-md">
+                            <div id="results-loader" class="loader mx-auto hidden"></div>
+                            <div id="bus-list" class="space-y-4 overflow-y-auto max-h-[400px]"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="driver-view" class="hidden">
+                 <div class="bg-white p-8 rounded-xl shadow-lg border border-slate-200 max-w-lg mx-auto">
+                    <h2 class="text-3xl font-bold text-slate-800 mb-2">Driver Dashboard</h2>
+                    <p class="text-slate-600 mb-6">Start your trip to begin sharing your location.</p>
+                    <div id="trip-details-form">
+                        <div id="ride-error" class="text-red-600 text-sm mb-3 hidden"></div>
+                        <div class="space-y-4">
+                            <input type="text" id="bus-number" placeholder="Enter Bus Number (e.g., UP16 AB 1234)" class="w-full px-4 py-3 border border-slate-300 rounded-lg">
+                            <input type="text" id="driver-source" placeholder="Enter Trip Source" class="w-full px-4 py-3 border border-slate-300 rounded-lg">
+                            <input type="text" id="driver-destination" placeholder="Enter Trip Destination" class="w-full px-4 py-3 border border-slate-300 rounded-lg">
+                        </div>
+                        <button onclick="startRide()" class="w-full mt-6 bg-green-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-700 transition">Start Ride</button>
+                    </div>
+                    <div id="ride-in-progress" class="hidden text-center">
+                         <div class="mb-4">
+                            <p class="text-lg font-medium text-slate-700">Trip is active for Bus: <span id="active-bus-number" class="font-bold text-primary-700"></span></p>
+                            <p class="text-sm text-green-600 font-semibold flex items-center justify-center">
+                                <span class="relative flex h-3 w-3 mr-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span><span class="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span></span>
+                                Live location sharing is ON
+                            </p>
+                        </div>
+                        <div id="location-status" class="bg-slate-100 p-3 rounded-lg text-sm text-slate-600 font-mono">Awaiting location data...</div>
+                        <button onclick="endRide()" class="w-full mt-6 bg-red-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-red-700 transition">End Ride</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="authority-view" class="hidden">
+                 <h2 class="text-3xl font-bold text-slate-800 mb-6">Authority Dashboard</h2>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div class="bg-white p-6 rounded-xl shadow-lg border border-slate-200">
+                        <h3 class="text-xl font-bold text-slate-800 mb-4">Create New Driver Account</h3>
+                        <div class="space-y-4">
+                             <input type="text" id="driver-username" placeholder="Enter Driver Username" class="w-full px-4 py-2 border border-slate-300 rounded-lg">
+                             <input type="password" id="driver-password" placeholder="Enter Temporary Password" class="w-full px-4 py-2 border border-slate-300 rounded-lg">
+                             <button onclick="createDriver()" class="w-full bg-primary-700 text-white font-bold py-2 px-4 rounded-lg hover:bg-primary-800 transition">Create Driver</button>
+                             <div id="create-driver-message" class="text-sm mt-2 text-center h-4"></div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-lg border border-slate-200">
+                        <h3 class="text-xl font-bold text-slate-800 mb-4">Registered Drivers</h3>
+                        <div id="all-drivers-list" class="space-y-2 max-h-48 overflow-y-auto">
+                            <p class="text-slate-500">Loading drivers...</p>
+                        </div>
+                    </div>
+                </div>
+                 <div class="mt-8 bg-white p-2 rounded-xl shadow-lg border border-slate-200">
+                    <h3 class="text-xl font-bold text-slate-800 mb-4 p-4">Live Fleet Monitoring</h3>
+                    <div id="authority-map" class="rounded-lg"></div>
+                </div>
+            </div>
+        </main>
+        
+        <footer class="bg-secondary text-white">
+             <div class="container mx-auto py-8 px-4 sm:px-6 lg:px-8">
+                <div class="border-t border-slate-700 mt-8 pt-4 text-center text-slate-500 text-sm">
+                    <p>&copy; 2025 TrackKaro. All Rights Reserved.</p>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <div id="login-modal" class="modal fixed inset-0 bg-black bg-opacity-60 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-md m-4 relative" onclick="event.stopPropagation()">
+            <h2 class="text-2xl font-bold text-slate-800 mb-6 text-center">Login to Your Account</h2>
+            <div class="bg-slate-200 p-1 rounded-lg flex mb-6">
+                <button id="login-driver-btn" onclick="selectLoginRole('driver')" class="flex-1 py-2 rounded-md text-sm font-semibold">Driver</button>
+                <button id="login-authority-btn" onclick="selectLoginRole('authority')" class="flex-1 py-2 rounded-md text-sm font-semibold">Authority</button>
+            </div>
+            <input type="text" id="username" placeholder="Username" class="w-full mb-4 px-4 py-3 border border-slate-300 rounded-lg">
+            <input type="password" id="password" placeholder="Password" class="w-full mb-4 px-4 py-3 border border-slate-300 rounded-lg">
+            <button onclick="login()" class="w-full bg-primary-700 text-white font-bold py-3 px-4 rounded-lg hover:bg-primary-800 transition">Login</button>
+            <div id="login-error" class="text-red-600 text-sm h-4 text-center mt-2"></div>
+        </div>
+    </div>
+    
+    <div id="register-modal" class="modal fixed inset-0 bg-black bg-opacity-60 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-md m-4 relative" onclick="event.stopPropagation()">
+            <h2 class="text-2xl font-bold text-slate-800 mb-2 text-center">Register as Authority</h2>
+            <input type="text" id="reg-username" placeholder="Choose a Username" class="w-full my-4 px-4 py-3 border border-slate-300 rounded-lg">
+            <input type="password" id="reg-password" placeholder="Create a Password" class="w-full mb-4 px-4 py-3 border border-slate-300 rounded-lg">
+            <button onclick="registerAuthority()" class="w-full bg-primary-700 text-white font-bold py-3 px-4 rounded-lg hover:bg-primary-800 transition">Create Account</button>
+            <div id="register-error" class="text-red-600 text-sm h-4 text-center mt-2"></div>
+        </div>
+    </div>
+
+    <script src="script.js" defer></script>
+</body>
+</html>
